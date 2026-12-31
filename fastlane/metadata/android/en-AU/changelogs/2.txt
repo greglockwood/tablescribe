@@ -1,0 +1,5 @@
+* Record in the app, also with the screen locked
+* Speakers who sound alike are suggested as one person
+* Recognise people in later sessions, if they agree
+* Correct, play, search and export transcripts
+* Voice data is encrypted

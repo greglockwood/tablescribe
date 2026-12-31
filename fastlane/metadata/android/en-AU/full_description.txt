@@ -1,0 +1,9 @@
+TableScribe records your tabletop roleplaying sessions and turns them into transcripts that say who spoke. Everything happens on your phone: the app has no internet permission, no account and no tracking.
+
+* Record for hours with the screen locked, or use an existing audio file
+* Transcribe English speech, with vocabulary lists for the names in your campaign
+* See who said what. Speakers who sound alike are suggested as one person
+* Recognise people in later sessions, if they agree. Voice data is encrypted
+* Correct, play, search and export as Markdown, text, JSON or subtitles
+
+This is an alpha version. Recognising words and speakers makes mistakes, more so when people talk at once. You need to download four model files separately and import them. Please ask everyone before you record.
