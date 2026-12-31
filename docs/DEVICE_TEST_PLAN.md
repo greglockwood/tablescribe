@@ -1,20 +1,48 @@
-# Device validation gate
+# Device test plan
 
-Goal: decide if this produces genuinely useful D&D transcripts on a Galaxy S22 Ultra before attempting multi-hour use.
+What only a real phone and a real table can show. Written for a Galaxy S22 Ultra; note the phone, Android version and commit. Everyone who is recorded must agree, and recordings, transcripts and voice data stay on the phone. Write down numbers only.
 
-1. **Build and install**: Record exact Rust/Gradle/NDK/SDK and upstream revisions. Verify JNI links and all packaged shared libraries meet Android page-size alignment requirements. Test importing each model; incompatible files should produce a readable error, not a process crash. Run both models on a 10-second clear sample.
-2. **Known two-voice clip**: record or obtain permitted test audio with two alternating consenting adults; verify transcript text, time offsets and stable label assignment. Include speech crossing the 60-second boundary; verify no systematic skips or duplication.
-3. **Table test (15 minutes)**: Use a recorder in the centre of the table. Include five or six people, interruptions, dice, laughter, silence and character voices. Mark ~5 minutes manually with speaker/time references. Compare speaker-attributed word error rate (SA-WER) and diarisation error rate (DER), not only word recognition. Measure speaker confusion, extra/missing clusters, and false positives during noise. Tune 0.62 cross-window threshold and 0.5 local cluster threshold using a held-out excerpt.
-4. **Long recording (2–4 hours)**: Include early and late appearances from each speaker, a snack break, rapid hand-offs, overlaps and long silence. Measure elapsed minutes, peak RAM, disk cache, heat, battery, and error rate per hour. Repeat with screen off; test Android 15/16 foreground processing behaviour. Do not extrapolate TinyASR's benchmark to the diariser or this phone.
-5. **Checkpoint recovery**: Pause while ASR and diarising; process death/relaunch; restart while audio decoding; app background and screen off; device restart; model replacement mid-session (must refuse resume); source moved or revoked. Confirm no duplicates or missing saved windows and that export clearly reports partial.
-6. **Storage & privacy**: Simulate disk full; verify no original files changed; delete an interrupted and a completed session and inspect removal of all caches/embeddings. Test airplane mode with local files. Confirm network permission absent from merged manifest and no backup.
-7. **Review**: Rename, relaunch, audition sample (compare original playback time), export Markdown and JSON, open in another editor, verify long timestamps and non-ASCII text. Verify TalkBack, font scaling and small display.
+Finish or pause any running transcription first, and save important recordings as files.
 
-## Proposed next iteration
+## 1. Upgrade (10 minutes)
 
-- Offline global constrained clustering rather than a single forward greedy pass: store per-window embeddings and local cannot-link relationships, then cluster once over all windows, with explicit manual merge/split. Use overlap anchors to reconcile boundaries.
-- Enrolled player profiles: opt-in 10–30 seconds of normal speech per player, optional profiles for common role-play voices; delete/retrain locally. Name ID confidence must be calibrated for room and model.
-- Speech-turn corrections, per-word editing, export SRT/VTT, ability to replay a turn at timestamp.
-- Capture diarisation-only benchmark on real room audio; optional multichannel support (individual microphone streams outperform a single mixed mic when people speak simultaneously).
-- Add disk-space preflight, stronger audio resampling/PTS-aware decoding, fallback on supported codecs, model manifests, more resilient background scheduling and signed reproducible release.
-- Only after accuracy validated: generate session recaps from the transcript, ideally with an optional separate local model rather than corrupting the verbatim source.
+1. Install over the old version with `adb install -r`. Never uninstall: that deletes all sessions.
+2. Every old session opens, with the same words and names. A paused one resumes.
+3. On the speakers screen of a completed old session, enter the number of people, go through the suggestions and confirm. Note how many suggestions were right.
+4. Try "Identify speakers again" there. The words and names stay. Compare who says what in five passages with before.
+
+## 2. Recorder (30 minutes)
+
+1. Record 10 minutes with the phone locked. The length matches a clock to within a second, and there are no gaps.
+2. Pause and continue from the notification on the lock screen.
+3. Get a phone call. The app says that it records silence, and goes on afterwards.
+4. Force-stop the app while it records. The session can be continued, and at most the last second is missing.
+5. Mark moments. They are at the right places on playback.
+6. Whisper, talk normally and shout from every seat. Watch the level, and note which seats are hard to hear.
+
+## 3. A short table test (1 hour)
+
+1. Record 15 minutes of play with everyone, including character voices.
+2. For five minutes, write down who says what. Count the words that are wrong, and the words that went to the wrong speaker or to none.
+3. Time how long it takes to get all speakers named. Note each suggestion you had to correct.
+4. Enrol two people who agree, one of them with a character voice. Record another 10 minutes and see who is recognised.
+5. Repeat the transcription with and without the vocabulary list, and compare the names.
+
+## 4. A whole session (3 to 5 hours)
+
+1. Record it with the phone locked and plugged in. Note battery, temperature and storage every hour.
+2. Transcribe it overnight. Note the time taken, whether it paused for heat, and whether it reached Android's limit of six hours.
+3. Memory while it runs: `adb shell dumpsys meminfo au.com.tablescribe.app`.
+4. Check that times still match the audio in the last ten minutes.
+5. Scroll, search and play in the finished transcript.
+
+## 5. Privacy (15 minutes)
+
+1. Android's app info shows no network permission, and the app uses no data.
+2. Do a full round in aeroplane mode.
+3. Look through the TableScribe folder: only names, words and times.
+4. Delete an enrolled person and a session. In a debug build, `adb shell run-as au.com.tablescribe.app find files` shows that their files are gone.
+
+## 6. Accessibility
+
+Use the app with TalkBack, with the largest font size, and in landscape.

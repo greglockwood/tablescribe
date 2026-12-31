@@ -1,97 +1,96 @@
-# TableScribe — Android alpha (source project)
+# TableScribe
 
-An offline transcript maker for long tabletop RPG recordings. Import an existing audio recording, transcribe with TinyASR, diarise voices with sherpa-onnx, name each voice and export Markdown or word-level JSON.
+An Android app that records tabletop roleplaying sessions and turns them into searchable transcripts that say who spoke. Everything happens on the phone. The app has no internet permission, so recordings and voices cannot be uploaded; see [PRIVACY.md](PRIVACY.md).
 
-**Status:** alpha. The core checks pass and the debug APK builds. It has been installed on a Galaxy S22 Ultra (Android 16) and a transcription has been started there, but completion and output quality are not yet verified. The campaign and vocabulary list screens have only been exercised on an API 35 emulator. No release build exists.
+**Status: alpha.** Every feature below has been tried on an Android 15 emulator with simulated conversations, unless it is listed under "Not verified yet".
 
-## Run on a Mac or Linux development machine
+## What it does
 
-Use JDK 17, the bundled Gradle wrapper, Android SDK platform 35, Android NDK r28 or newer, CMake, Rust stable, Git, and the Android platform tools. This prototype targets ARM64 devices running Android 8+ (compile/target API 35). On macOS, ensure the NDK's host toolchain folder exists and the upstream sherpa-onnx Android build prerequisites are installed. ARM64 is the target CPU of the S22 Ultra; x86 emulators are not supported by this configuration.
+- **Records** for hours with the screen locked: live waveform, pause, bookmarks, and recovery of everything up to a crash. Or it takes an existing audio file.
+- **Transcribes** English with [TinyASR](https://github.com/dkaraush/tinyasr). It can be paused, and continues after an interruption.
+- **Tells speakers apart**, suggests which speakers are the same person, and recognises people in later sessions if they agree to that.
+- **Knows your words**: vocabulary lists and character names help it to spell names.
+- **Lets you correct** text and speakers, play any passage, search all sessions and export Markdown, text, JSON or subtitles.
+- **Organises** sessions by campaign in a folder you can browse.
+
+### Not verified yet
+
+- This version on a real phone or with a real game session.
+- Real sound from a microphone, for recordings and for voice samples. The emulator's microphone is silent.
+- Accuracy at a real table. All measurements used simulated conversations; see [docs/EVALUATION.md](docs/EVALUATION.md).
+- Sessions of several hours: time, heat, battery and memory. [docs/DEVICE_TEST_PLAN.md](docs/DEVICE_TEST_PLAN.md) says how to test this.
+- Phone calls during a recording, and running out of storage.
+
+### Limitations
+
+- English only, and only phones with a 64-bit ARM processor and Android 8 or later.
+- When several people talk at once, usually only one of them is transcribed.
+- It cannot tell whose character voice it hears until you say so once.
+- Android 15 and later stop background transcription after six hours a day. Open the app to continue.
+- No session recaps; [ARCHITECTURE.md](ARCHITECTURE.md#recaps) says why. A list of the names and terms heard can be exported instead.
+
+## Build and install
+
+You need JDK 17, [rustup](https://rustup.rs), CMake, Git, wget, Python 3 and the Android SDK with `platforms;android-35`, `build-tools;35.0.0` and `ndk;28.2.13676358`. macOS and Linux work.
 
 ```bash
-# In the project root. The checkouts pin the upstream revisions known to build.
-mkdir -p deps
-git clone https://github.com/dkaraush/tinyasr.git deps/tinyasr
-git clone https://github.com/k2-fsa/sherpa-onnx.git deps/sherpa-onnx
-git -C deps/tinyasr checkout c2e03f26442ab2e4b9e14c3919a85eede2f86d84
-git -C deps/sherpa-onnx checkout 22dbc2a3728837a5880203d713cdfa122dd39f75
-rustup target add aarch64-linux-android
-
-export ANDROID_HOME="$HOME/Library/Android/sdk" # macOS; Linux often ~/Android/Sdk
-export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" # adjust to installed r28+
-export TINYASR_SRC="$PWD/deps/tinyasr"
-export SHERPA_SRC="$PWD/deps/sherpa-onnx"
-./scripts/build-native.sh
-
+export ANDROID_HOME="$HOME/Library/Android/sdk" # Linux: often ~/Android/Sdk
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+scripts/fetch-native.sh # TinyASR and sherpa-onnx at pinned revisions, into deps/
+scripts/build-native.sh # takes a while the first time
 ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Native adapter written against the TinyASR **v10** C header (one-language file recogniser, chunk feed/drain, context biasing) and sherpa-onnx's current C API. The TinyASR version guard fails rather than guessing when ABI version differs. The build script records upstream commit IDs in `deps/native-revisions.txt`. Check those commits into a future release lockfile; do not treat floating upstream branches as reproducible. If the upstream scripts change, inspect their documented Android build requirements and adjust. A complete F-Droid build also requires auditing any ONNX Runtime prebuilts used by the upstream build script.
+Install a new version over the old one. Uninstalling deletes all recordings and sessions, except what is in your TableScribe folder. Android refuses an update that was signed with another key, such as an APK from GitHub Actions.
+
+Then check what you built:
+
+```bash
+./gradlew testDebugUnitTest lintDebug
+scripts/check-privacy.py app/build/outputs/apk/debug/app-debug.apk
+```
 
 ## Install the models once
 
-The app intentionally has **no internet permission**, does not include model weights, and does not use Play Services, analytics, ads or accounts. Download the four files separately on a trusted machine or browser and transfer to the phone. Use the matching import buttons. Gzip files are automatically decompressed on import; extract the segmentation tarball first.
+The app cannot download anything, so get these four files on a computer, copy them to the phone and import them under "Offline models". Gzip files can be imported as they are; extract the `.tar.bz2` first. The app says if a file is not the version it was tested with.
 
-| Import slot | Suggested file | Source |
-| --- | --- | --- |
-| TinyASR | `en-es-it-pt.tzf.gz` (English selected internally) | [TinyASR models](https://huggingface.co/TelegramMessenger/TinyASR/tree/main/models) |
-| VAD | `silero_vad.onnx.gz` | [TinyASR models](https://huggingface.co/TelegramMessenger/TinyASR/tree/main/models) |
-| Segmentation | `model.onnx` from `sherpa-onnx-pyannote-segmentation-3-0.tar.bz2` | [Download](https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2) |
-| Speaker embedding | `3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx` (language-independent voice feature candidate; English quality unverified) | [Download](https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx) |
+| Model | File |
+| --- | --- |
+| TinyASR | [`en-es-it-pt.tzf.gz`](https://huggingface.co/TelegramMessenger/TinyASR/tree/main/models) |
+| Silero VAD | [`silero_vad.onnx.gz`](https://huggingface.co/TelegramMessenger/TinyASR/tree/main/models) |
+| Segmentation | `model.onnx` from [`sherpa-onnx-pyannote-segmentation-3-0.tar.bz2`](https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2) |
+| Voice embedding | [`3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx`](https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx) |
 
-TinyASR is newly released, so retrieve the corresponding library/model versions and validate their compatibility. sherpa-onnx's docs demonstrate the selected segmentation and embedding pair. The implementation does not authenticate files against pinned hashes on initial import; download from the official sources and check upstream hashes where published. It fingerprints the installed files per session to prevent silently mixing embedding models during a resume.
+Checksums are in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md#models).
 
 ## Use
 
-1. Import models and choose a TableScribe folder (e.g. `Documents/TableScribe`). Pick a campaign, an existing recording (e.g. AAC/M4A, MP3, WAV if supported by the Android media stack) and any vocabulary lists.
-2. Set maximum expected speakers (0 = automatic; otherwise an upper bound, not an assumption that everyone speaks in every minute).
-3. Create a session and start. Android's foreground processing notification shows progress; you can leave the UI, pause and resume.
-4. After processing, use **Review speakers and listen** to audition an excerpt and enter names. Labels apply session-wide. Two mistaken IDs can be given the same display name, but JSON still retains their original IDs. There is no per-turn correction in this alpha.
-5. Export Markdown or JSON to the Android file picker. A paused transcript is explicitly marked partial. Delete a session to remove its local transcript, cached PCM and stored embeddings; the original is untouched.
+1. **Choose a TableScribe folder**, such as `Documents/TableScribe`. Under "Campaigns and sessions", enter who plays. That gives names for speakers and the number of people to expect.
+2. **Start a session.** Tell everyone that you want to record. Then tap "Record a new session", or "Use an audio file…". Put the phone in the middle of the table and plug it in.
+3. **Transcribe.** You can lock the phone or use other apps. A notification says when the transcript is ready.
+4. **Say who is who** under "Speakers". Speakers who sound alike are suggested as one person. Listen, untick who does not belong, and confirm. If somebody put on a voice for a character, link it with "Same person as…".
+5. **Recognise people next time**, if they agree: "More…", then "Recognise this person in later sessions…". For a linked character voice, both voices are remembered.
+6. **Correct and export** under "Read and correct transcript". Tap a turn to play it, change its text or say who spoke.
 
-Example output (illustrative, not a real transcription):
+### Sessions from version 0.1.0
 
-> **[00:12:31] GM:** The door is covered with strange runes.
->
-> **[00:12:35] Player 1:** I check it for traps.
->
-> **[00:12:38] Player 2:** And I touch the door.
->
-> **[00:12:39] Unassigned (overlap):** Wait, don't—
+They stay readable, and paused ones can be resumed. Their speakers can be suggested, merged and named at once. To split speakers, enrol them or give unassigned words a speaker automatically, use "Identify speakers again" on the speakers screen, which needs the original audio file.
 
-JSON format: `formatVersion`, session name, complete flag, speaker-name map indexed by numeric ID, and array of words containing `text`, `start`, `end`, `speaker`, `overlap`, `join`. Times are recording-relative seconds. Speaker 0 = unassigned. No recording URI or biometric embedding vectors are exported.
-
-## Campaigns and vocabulary lists
-
-The TableScribe folder can be browsed with a file manager:
+## The TableScribe folder
 
 ```
-campaigns.json               folder name -> campaign name, details and characters
-vocabulary/<list name>.txt   one word or phrase per line
+campaigns.json               folder name -> campaign name, details, players and characters
+vocabulary/<list name>.txt   one word or phrase per line; # starts a heading
 <campaign>/<session>/        session.json, transcript.md, transcript.json
 ```
 
-Edits to `campaigns.json` and the vocabulary lists are picked up by the app. Session files are copies and get overwritten. A session's vocabulary (chosen lists, campaign character names and extra words) is fixed when it is created. Renaming a campaign or session keeps its folder name.
+The app picks up edits to `campaigns.json` and the vocabulary lists. Session files are copies and get overwritten. Renaming a campaign or session keeps its folder name.
 
-Voice embeddings, checkpoints, the audio cache and the recording's location stay in app-private storage. The folder does hold names and transcripts, so any app with access to it, including a sync app, can read them.
+Any app with access to this folder can read the names and transcripts in it, including a sync app. Recordings and voice data are never put there.
 
-## Implementation notes
+## More
 
-- Native Android views + Java 17; tiny C++ JNI adapter, actual Rust TinyASR native engine and sherpa-onnx. There are no mock transcription outputs in the application.
-- Android MediaExtractor/MediaCodec -> downmix -> stateful 16 kHz mono PCM16. Full-size PCM is written to app-private disk, not RAM; four hours cost 460.8 MB (approximately 440 MiB). Source stays in its original location. The PCM cache is deleted after a successful transcription.
-- One-minute owned windows with up to 5 seconds of audio context on either side. TinyASR full-context file API fed in one-second chunks with beam 4. Diariser returns local voice segments. Stitch with midpoint ownership; independent recognition on boundaries can still omit/duplicate a word if timings differ.
-- pyannote segmentation + neural embeddings. Select non-overlapped speech for each local voice, compute up to 12 seconds of speaker embedding, match against session centroids (cosine threshold 0.62), enforce one-to-one local/global matching, update centroids only on matches. No mathematical guarantee that IDs are correct. Short/uncertain/capped unmatched regions can remain unassigned. The centroid algorithm is an alpha baseline, not a globally optimal clusterer.
-- Word-to-speaker mapping by temporal overlap. Multi-speaker overlap is flagged, not source-separated; ASR normally produces a single word stream even when multiple people speak simultaneously.
-- Each completed window persists word results and centroid state atomically. On pause/process death, restart from the last finished window. If decoding itself is interrupted, restart audio preparation. Model SHA-256 fingerprints guard resume. Review can export a partial transcript for paused jobs.
-- Android media-processing foreground service, partial wake lock and explicit pause; OS may end jobs (including Android 15 foreground-service limits). Resume manually from the checkpoint. Device-specific battery management, storage capacity and thermal limits need testing.
-- Audio sample/time mapping assumes continuous decoded audio; unusual edits, timestamp gaps and codec priming need more validation. Box-filter resampling is inexpensive but not an ideal anti-aliasing filter.
-- Model import and source audio use Storage Access Framework URIs. Only choose locally available files for completely offline use. An external file provider can have its own network behaviour. Voice embeddings can be sensitive personal data, so obtain permission from other players and keep them on device; session deletion removes them. No Android backup.
+[Architecture](ARCHITECTURE.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Evaluation](docs/EVALUATION.md) · [Third-party software and models](docs/THIRD_PARTY.md) · [F-Droid](docs/FDROID.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
-## Verify
-
-Run `./scripts/test-core.sh` for deterministic numeric/synthetic tests. See [device test plan](docs/DEVICE_TEST_PLAN.md) and [release checklist](docs/FDROID.md). No audio benchmarks are claimed here.
-
-## Licence
-
-TableScribe source is Apache-2.0. Upstream model/library terms differ; see [third-party notices](docs/THIRD_PARTY.md).
+TableScribe is licensed under [Apache-2.0](LICENSE). The models and libraries have their own licences.

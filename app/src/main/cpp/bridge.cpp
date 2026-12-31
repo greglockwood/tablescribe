@@ -8,7 +8,14 @@
 #include <algorithm>
 #include <stdexcept>
 
+// Added by patches/tinyasr-explicit-phrases.patch.
+extern "C" void tinyasr_file_set_phrases(tinyasr_file*,const char* phrases,float score);
+
 namespace {
+// Per-token bonus for vocabulary phrases: the highest that did not add errors to ordinary
+// speech in docs/EVALUATION.md.
+constexpr float PHRASE_SCORE=2.0f;
+
 struct Engine {
     tinyasr_models* asr = nullptr;
     const SherpaOnnxOfflineSpeakerDiarization* diar = nullptr;
@@ -24,6 +31,10 @@ std::string utf(JNIEnv* env,jstring s) {
     const char* p=env->GetStringUTFChars(s,nullptr);
     if (!p) throw std::runtime_error("Cannot read string");
     std::string out(p); env->ReleaseStringUTFChars(s,p); return out;
+}
+std::string bytes(JNIEnv* env,jbyteArray array) {
+    std::string out(env->GetArrayLength(array),'\0');
+    env->GetByteArrayRegion(array,0,out.size(),reinterpret_cast<jbyte*>(out.data())); return out;
 }
 std::vector<float> pcm(JNIEnv* env,jfloatArray samples) {
     std::vector<float> v(env->GetArrayLength(samples));
@@ -72,7 +83,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_au_com_tablescribe_app_NativeEngine_open
     } catch(const std::exception& ex) { fail(env,ex.what()); return 0; }
 }
 extern "C" JNIEXPORT jbyteArray JNICALL Java_au_com_tablescribe_app_NativeEngine_asr(
-    JNIEnv* env,jclass,jlong h,jfloatArray audio,jstring vocabulary) {
+    JNIEnv* env,jclass,jlong h,jfloatArray audio,jbyteArray phrases) {
     try {
         auto& m=engine(h);
         auto a=pcm(env,audio);
@@ -80,8 +91,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_au_com_tablescribe_app_NativeEngine
         std::unique_ptr<tinyasr_file,decltype(&tinyasr_file_free)> f(
              tinyasr_file_new(m.asr,"en",4,err,sizeof(err)),tinyasr_file_free);
         if (!f) throw std::runtime_error(err);
-        auto words=utf(env,vocabulary);
-        if (!words.empty()) tinyasr_file_set_context(f.get(),nullptr,words.c_str(),nullptr,1.5f);
+        tinyasr_file_set_phrases(f.get(),bytes(env,phrases).c_str(),PHRASE_SCORE);
         std::string out="[";
         auto drain=[&](){
             for(const char* p; (p=tinyasr_file_next(f.get()));) {
