@@ -65,10 +65,11 @@ public final class TranscriptionService extends Service {
 
     /**
      * Listens to the audio of a session again to identify its speakers, where version 0.1.0 did
-     * so. The words stay as they are.
+     * so. The words stay as they are. A complete session is complete again if this is paused or
+     * fails; what was identified by then is kept, and starting again goes on from there.
      */
     static void identifyAgain(Context context, SessionStore store, JSONObject job) throws IOException, JSONException {
-        store.save(job.put("identifyAgain", true).put("state", "Ready"));
+        store.save(job.put("identifyAgain", job.getString("state")).put("state", "Ready"));
         start(context, job.getString("id"));
     }
 
@@ -179,13 +180,20 @@ public final class TranscriptionService extends Service {
             }
         } catch (Exception | LinkageError e) {
             finish(store, job, "Failed", String.valueOf(e.getMessage()));
-            alert(id, "Transcription failed", "Open TableScribe for details. Finished parts are kept.");
+            alert(id, job != null && "Complete".equals(job.optString("state")) ? "Speakers not identified"
+                : "Transcription failed", "Open TableScribe for details. Finished parts are kept.");
         }
     }
 
     private void finish(SessionStore store, JSONObject job, String state, String error) {
         if (job == null) return;
         try {
+            if ("Complete".equals(job.optString("identifyAgain"))) {
+                job.remove("identifyAgain");
+                job.put("progress", 100);
+                state = "Complete";
+                decoded(store, job).delete();
+            }
             store.save(job.put("state", state).put("error", error));
             groupSpeakers(this, store, job); // A partial transcript has speakers too.
         } catch (IOException | JSONException | GeneralSecurityException | RuntimeException e) {
@@ -222,7 +230,7 @@ public final class TranscriptionService extends Service {
         if (done > windows) throw new IOException("Unexpected checkpoints");
         List<String> vocabulary = Vocabulary.terms(job.optString("vocabulary"));
         try (var engine = new NativeEngine(store.models); var audio = new RandomAccessFile(pcm, "r")) {
-            for (int i = job.optBoolean("identifyAgain") ? 0 : done; i < windows; i++) {
+            for (int i = job.has("identifyAgain") ? 0 : done; i < windows; i++) {
                 keepAwake();
                 coolDown();
                 checkPaused();
