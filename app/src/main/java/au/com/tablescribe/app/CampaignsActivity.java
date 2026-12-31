@@ -256,7 +256,8 @@ public final class CampaignsActivity extends ScreenActivity {
     }
 
     static String playerLines(JSONObject campaign) {
-        return lines(campaign.optJSONArray("players"), "name", "character", "role");
+        return lines(campaign.optJSONArray("players"), "name", "character", "role")
+            .replace(" -  - Dungeon Master", " - Dungeon Master");
     }
 
     /** One line per entry, such as "Sam - Ireena - Player", without empty values at the end. */

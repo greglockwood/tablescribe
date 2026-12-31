@@ -1,16 +1,25 @@
 package au.com.tablescribe.app;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import android.content.ContextWrapper;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
+
+import javax.crypto.KeyGenerator;
 
 public class LibraryTest {
     /** Holds files in memory by path. */
@@ -40,6 +49,7 @@ public class LibraryTest {
         }
     }
 
+    @Rule public final TemporaryFolder storage = new TemporaryFolder();
     private final MemoryFolder folder = new MemoryFolder();
     private final Library library = new Library(folder);
 
@@ -100,6 +110,34 @@ public class LibraryTest {
             assertEquals("Dungeon Master", players.getJSONObject(1).getString("role"));
             assertEquals("what is shown is read back unchanged", players.toString(),
                 CampaignsActivity.parsePlayers(CampaignsActivity.playerLines(campaign)).toString());
+        }
+    }
+
+    /** The folder may be synced to a cloud, so what is in it counts as given away. */
+    @Test public void sessionInTheFolderGivesAwayNoVoicesOrAddresses() throws Exception {
+        var store = new SessionStore(new ContextWrapper(null) {
+            @Override public File getFilesDir() {
+                return storage.getRoot();
+            }
+        });
+        String id = "11111111-1111-1111-1111-111111111111";
+        File dir = store.dir(id);
+        assertTrue(dir.mkdirs());
+        TestSession.conversation(dir);
+        new VoiceData(dir, new VoiceCipher(KeyGenerator.getInstance("AES").generateKey())).write(0, TestSession.voices(0));
+        var job = new JSONObject().put("id", id).put("uri", "content://drive/table-talk").put("name", "Session 1")
+            .put("state", "Complete").put("created", 0).put("modelHashes", "asr.tzf:93d31b");
+        store.save(job);
+
+        library.publish(store, job);
+
+        assertEquals(List.of("session.json", "transcript.json", "transcript.md"),
+            folder.list("my-campaign/" + job.getString("folder")));
+        String all = String.join("\n", folder.files.values());
+        assertTrue(all, all.contains("Strahd"));
+        for (String secret : List.of("content://", "drive", id, storage.getRoot().getPath(), "voice", "vector",
+                "embedding", "centroid", "segment", "93d31b")) {
+            assertFalse(secret, all.contains(secret));
         }
     }
 
