@@ -9,11 +9,19 @@ import java.util.function.BooleanSupplier;
 
 final class AudioDecoder {
     interface Progress { void update(long processedUs,long durationUs); }
-    static void decode(Context context,Uri uri,File output,BooleanSupplier cancelled,Progress progress) throws Exception {
+    private static void open(MediaExtractor extractor,Context context,Uri uri) throws IOException {
+        try {
+            extractor.setDataSource(context,uri,null);
+        } catch (IOException | SecurityException e) {
+            throw new IOException("Cannot open the audio file. It may have been moved or deleted, or it is not audio.",e);
+        }
+    }
+
+    static void decode(Context context,Uri uri,File output,BooleanSupplier cancelled,Progress progress) throws IOException {
         MediaExtractor ex=new MediaExtractor();
         MediaCodec codec=null;
         try (var out=new BufferedOutputStream(new FileOutputStream(output),256*1024)) {
-            ex.setDataSource(context,uri,null);
+            open(ex,context,uri);
             MediaFormat source=null;
             for(int i=0;i<ex.getTrackCount();i++) {
                 MediaFormat f=ex.getTrackFormat(i);
@@ -23,6 +31,7 @@ final class AudioDecoder {
             }
             if(source==null) throw new IOException("No supported audio track");
             long duration=source.containsKey(MediaFormat.KEY_DURATION)?source.getLong(MediaFormat.KEY_DURATION):0;
+            requireSpace(output,duration);
             codec=MediaCodec.createDecoderByType(source.getString(MediaFormat.KEY_MIME));
             codec.configure(source,null,null,0); codec.start();
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
@@ -76,6 +85,12 @@ final class AudioDecoder {
             if(sampler!=null) sampler.finish();
         } finally { if(codec!=null) codec.release(); ex.release(); }
         if(output.length()==0) throw new IOException("No decoded audio");
+    }
+    /** Better to fail now than after decoding for minutes and filling the phone's storage. */
+    private static void requireSpace(File output,long durationUs) throws IOException {
+        long needed=durationUs/1000*Recording.BYTES_PER_SECOND/1000+RecorderService.RESERVED_BYTES;
+        if(output.getParentFile().getUsableSpace()<needed)
+            throw new IOException("Not enough free storage. This recording needs about "+needed/1_000_000+" MB while it is transcribed.");
     }
     static float[] read(RandomAccessFile f,long begin,long end) throws IOException {
         int n=Math.toIntExact(end-begin); byte[] b=new byte[n*2]; f.seek(begin*2);f.readFully(b);
