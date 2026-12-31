@@ -46,7 +46,7 @@ public final class TranscriptionService extends Service {
         wake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"TableScribe:processing");
         wake.acquire(6*60*60*1000L);
         worker=new Thread(()->{
-            try { process(id); }
+            try { process(id); publish(id); }
             finally {
                 if(wake!=null && wake.isHeld())wake.release();
                 runningId=null;
@@ -54,6 +54,17 @@ public final class TranscriptionService extends Service {
             }
         },"session-worker");
         worker.start(); return START_NOT_STICKY;
+    }
+    private void publish(String id) {
+        var store=new SessionStore(this);
+        var library=Library.open(this);
+        if(library==null)return;
+        try { library.publish(store,store.get(id)); }
+        catch(Exception e) {
+            // The transcript is safe in private storage, so report this without failing the session.
+            try { store.save(store.get(id).put("error","Could not copy to your TableScribe folder: "+e.getMessage())); }
+            catch(Exception saving) { android.util.Log.w("TableScribe","Cannot record publish failure",saving); }
+        }
     }
     private void process(String id) {
         var store=new SessionStore(this);

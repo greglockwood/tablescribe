@@ -19,11 +19,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.zip.GZIPInputStream;
 
-public final class MainActivity extends Activity {
-    private static final int IMPORT_AUDIO=20, IMPORT_MODEL=30, EXPORT_MD=40, EXPORT_JSON=41;
-    private static final int PAPER=0xfff5f3ed, INK=0xff243b36, MUTED=0xff5d6e69, GREEN=0xff35685d, WHITE=0xffffffff;
+public final class MainActivity extends ScreenActivity {
+    private static final int IMPORT_AUDIO=20, IMPORT_MODEL=30, EXPORT_MD=40, EXPORT_JSON=41, PICK_FOLDER=50, PICK_SESSION=60;
     private SessionStore store;
-    private LinearLayout page, modelSection, sessions;
+    private LinearLayout page, modelSection, newSession;
     private TextView currentStatus,selectedAudio,modelsStatus;
     private ProgressBar progress;
     private Button start,pause,exportMd,exportJson,review,choose,delete;
@@ -34,7 +33,11 @@ public final class MainActivity extends Activity {
     private boolean importing;
     private MediaPlayer player;
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private String listSignature="";
+    private Library library;
+    private String campaignId;
+    /** Ticked vocabulary lists, or null to use the campaign's default. */
+    private ArrayList<String> chosenLists;
+    private String extraWords="", maxSpeakers="0";
     private final Runnable ticker=new Runnable() {
         @Override public void run(){ refresh();handler.postDelayed(this,900); }
     };
@@ -44,6 +47,8 @@ public final class MainActivity extends Activity {
         if(state!=null) {
             selectedId=state.getString("selected"); importingModel=state.getString("model");
             exportId=state.getString("exportId"); pendingName=state.getString("pendingName");
+            campaignId=state.getString("campaign");chosenLists=state.getStringArrayList("lists");
+            extraWords=state.getString("extraWords","");maxSpeakers=state.getString("maxSpeakers","0");
             String audio=state.getString("pendingAudio"); if(audio!=null)pendingAudio=Uri.parse(audio);
         }
         if(selectedId==null && !store.list().isEmpty()) selectedId=store.list().get(0).optString("id");
@@ -55,36 +60,14 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(b);b.putString("selected",selectedId);b.putString("model",importingModel);
         b.putString("exportId",exportId);b.putString("pendingName",pendingName);
         if(pendingAudio!=null)b.putString("pendingAudio",pendingAudio.toString());
+        rememberTyped();b.putString("campaign",campaignId);b.putStringArrayList("lists",chosenLists);
+        b.putString("extraWords",extraWords);b.putString("maxSpeakers",maxSpeakers);
     }
-    @Override protected void onResume(){super.onResume();handler.removeCallbacks(ticker);handler.post(ticker);}
-    @Override protected void onPause(){handler.removeCallbacks(ticker);super.onPause();}
+    @Override protected void onResume(){super.onResume();showNewSession();handler.removeCallbacks(ticker);handler.post(ticker);}
+    @Override protected void onPause(){rememberTyped();handler.removeCallbacks(ticker);super.onPause();}
     @Override protected void onDestroy(){handler.removeCallbacks(ticker);releasePlayer();super.onDestroy();}
-    private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
-    private GradientDrawable bg(int color,int radius) {var d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
-    private TextView label(String text,int size,int color,boolean bold) {
-        TextView t=new TextView(this);t.setText(text);t.setTextSize(size);t.setTextColor(color);
-        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        t.setPadding(0,dp(4),0,dp(4));return t;
-    }
-    private void add(LinearLayout group,View view,int gap) {
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(gap);group.addView(view,p);
-    }
-    private LinearLayout column(int colour,int padding) {
-        var v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);v.setBackground(bg(colour,18));
-        v.setPadding(dp(padding),dp(padding),dp(padding),dp(padding));return v;
-    }
-    private Button button(String text,boolean primary,Runnable action) {
-        Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(15);
-        b.setTextColor(primary?WHITE:INK);b.setBackground(bg(primary?GREEN:0xffe4ece6,12));
-        b.setMinHeight(dp(48));b.setPadding(dp(12),dp(7),dp(12),dp(7));b.setOnClickListener(v->action.run());return b;
-    }
-    private EditText field(String hint,int inputType) {
-        var e=new EditText(this);e.setHint(hint);e.setTextSize(15);e.setInputType(inputType);
-        e.setTextColor(INK);e.setHintTextColor(MUTED);return e;
-    }
     private void build(){
-        var sc=new ScrollView(this);sc.setFillViewport(true);
-        page=column(PAPER,20);sc.addView(page);setContentView(sc);
+        page=page();
         add(page,label("TableScribe",32,INK,true),0);
         add(page,label("Local, speaker-labelled session transcripts",16,MUTED,false),0);
         LinearLayout current=column(WHITE,16);
@@ -97,15 +80,11 @@ public final class MainActivity extends Activity {
         exportMd=button("Export Markdown",false,()->export(EXPORT_MD));add(current,exportMd,8);
         exportJson=button("Export timestamped JSON",false,()->export(EXPORT_JSON));add(current,exportJson,8);
         delete=button("Delete local session",false,this::deleteSession);add(current,delete,8);
-        var newJob=column(WHITE,16);add(page,newJob,16);add(newJob,label("New session",19,INK,true),0);
-        choose=button("Choose a recording",false,()->pick(IMPORT_AUDIO,"audio/*"));add(newJob,choose,8);
-        selectedAudio=label(pendingName==null?"No recording chosen":pendingName,14,MUTED,false);add(newJob,selectedAudio,4);
-        vocab=field("Character names, places, unusual terms (optional)",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        vocab.setMinLines(2);add(newJob,vocab,8);
-        speakerLimit=field("Maximum speakers (0 = automatic)",android.text.InputType.TYPE_CLASS_NUMBER);speakerLimit.setText("0");add(newJob,speakerLimit,6);
-        add(newJob,button("Create session",true,this::createSession),12);
-        var history=column(WHITE,16);add(page,history,16);add(history,label("Session library",19,INK,true),0);
-        sessions=column(WHITE,0);add(history,sessions,6);
+        newSession=column(WHITE,16);add(page,newSession,16);
+        var library=column(WHITE,16);add(page,library,16);add(library,label("Library",19,INK,true),0);
+        add(library,button("Campaigns and sessions",false,()->openScreen(CampaignsActivity.class)),8);
+        add(library,button("Vocabulary lists",false,()->openScreen(VocabularyActivity.class)),8);
+        add(library,button("Choose TableScribe folder",false,()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),PICK_FOLDER)),8);
         modelSection=column(WHITE,16);add(page,modelSection,16);add(modelSection,label("Offline models",19,INK,true),0);
         modelsStatus=label("",14,MUTED,false);add(modelSection,modelsStatus,6);
         String[] labels={"TinyASR English (.tzf or .tzf.gz)","Silero VAD (.onnx)","Pyannote segmentation (.onnx)","Speaker embedding (.onnx)"};
@@ -121,17 +100,6 @@ public final class MainActivity extends Activity {
         if(isFinishing())return;
         modelsStatus.setText((store.ready()?"All four model files imported":"Import all four model files before starting")+"\n"+
             (importing?"Import in progress…":String.join("  ·  ",Arrays.stream(SessionStore.MODELS).map(m->(new File(store.models,m).length()>0?"✓ ":"○ ")+m).toArray(String[]::new))));
-        var jobs=store.list();StringBuilder signature=new StringBuilder();
-        for(JSONObject j:jobs)signature.append(j.optString("id")).append(j.optString("state")).append(j.optInt("progress")).append(j.optString("name"));
-        signature.append(selectedId);
-        if(!signature.toString().equals(listSignature)) {
-            listSignature=signature.toString();sessions.removeAllViews();
-            if(jobs.isEmpty())add(sessions,label("No sessions yet",14,MUTED,false),0);
-            for(JSONObject j:jobs) {
-                String id=j.optString("id");
-                add(sessions,button(j.optString("name")+" · "+j.optString("state")+(id.equals(selectedId)?" ✓":""),false,()->{selectedId=id;refresh();}),5);
-            }
-        }
         boolean running=TranscriptionService.runningId!=null;
         boolean active=selectedId!=null&&selectedId.equals(TranscriptionService.runningId);
         JSONObject j=null;try{if(selectedId!=null)j=store.get(selectedId);}catch(Exception ignored){}
@@ -161,9 +129,13 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
-        if(result!=RESULT_OK||data==null||data.getData()==null)return;
+        if(result!=RESULT_OK||data==null)return;
+        if(request==PICK_SESSION){selectedId=data.getStringExtra("id");return;}
+        if(data.getData()==null)return;
         Uri uri=data.getData();
-        if(request==IMPORT_AUDIO) {
+        if(request==PICK_FOLDER) {
+            attempt(()->{Library.choose(this,uri);Library.open(this).adopt(store);showNewSession();});
+        }else if(request==IMPORT_AUDIO) {
             try {
                 getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 pendingAudio=uri;pendingName=displayName(uri);selectedAudio.setText(pendingName);
@@ -205,31 +177,88 @@ public final class MainActivity extends Activity {
         if(selectedId==null||selectedId.equals(TranscriptionService.runningId))return;
         String id=selectedId;
         new AlertDialog.Builder(this).setTitle("Delete local session?")
-            .setMessage("Deletes transcript, voice embeddings and audio cache. The original recording is not deleted.")
+            .setMessage("Deletes transcript, voice embeddings, audio cache and its files in your TableScribe folder. The original recording is not deleted.")
             .setNegativeButton("Keep session",null).setPositiveButton("Delete",(d,b)->{
                 if(id.equals(TranscriptionService.runningId))return;
-                try {
-                    deleteTree(store.dir(id));
+                attempt(()->{
+                    if(library!=null)library.unpublish(store.get(id));
+                    store.delete(id);
                     if(id.equals(selectedId))selectedId=null;
                     refresh();toast("Local session deleted");
-                }catch(Exception e){toast("Could not delete session: "+e.getMessage());}
+                });
             }).show();
     }
-    private static void deleteTree(File file)throws IOException {
-        File[] children=file.listFiles();
-        if(children!=null)for(File child:children)deleteTree(child);
-        if(!file.delete())throw new IOException("Could not remove "+file.getName());
+    private void openScreen(Class<?> screen){
+        if(library==null){toast("Choose a TableScribe folder first");return;}
+        startActivityForResult(new Intent(this,screen),PICK_SESSION);
+    }
+    private void rememberTyped(){
+        if(vocab!=null)extraWords=vocab.getText().toString();
+        if(speakerLimit!=null)maxSpeakers=speakerLimit.getText().toString();
+    }
+    private void showNewSession(){
+        rememberTyped();vocab=null;speakerLimit=null;
+        library=Library.open(this);
+        newSession.removeAllViews();add(newSession,label("New session",19,INK,true),0);
+        if(library==null){
+            add(newSession,label("Choose a TableScribe folder below, such as Documents/TableScribe, to keep campaigns, vocabulary lists and transcripts.",14,MUTED,false),6);
+            return;
+        }
+        attempt(this::showSessionForm);
+    }
+    private void showSessionForm()throws Exception{
+        JSONObject campaigns=library.campaigns();
+        var ids=new ArrayList<String>();campaigns.keys().forEachRemaining(ids::add);
+        if(!ids.contains(campaignId)){campaignId=ids.get(0);chosenLists=null;}
+        var names=ids.stream().map(id->campaigns.optJSONObject(id).optString("name",id)).toArray(String[]::new);
+        add(newSession,button("Campaign: "+names[ids.indexOf(campaignId)],false,()->
+            new AlertDialog.Builder(this).setTitle("Campaign").setItems(names,(d,which)->{
+                campaignId=ids.get(which);chosenLists=null;showNewSession();
+            }).show()),8);
+        choose=button("Choose a recording",false,()->pick(IMPORT_AUDIO,"audio/*"));add(newSession,choose,8);
+        selectedAudio=label(pendingName==null?"No recording chosen":pendingName,14,MUTED,false);add(newSession,selectedAudio,4);
+        var lists=library.listNames();
+        if(chosenLists==null)chosenLists=defaultLists(lists);
+        chosenLists.retainAll(lists);
+        add(newSession,label("Vocabulary lists",15,INK,true),8);
+        if(lists.isEmpty())add(newSession,label("None yet. Add one under Vocabulary lists.",14,MUTED,false),0);
+        for(String list:lists){
+            var box=new CheckBox(this);box.setText(list);box.setTextColor(INK);box.setChecked(chosenLists.contains(list));
+            box.setOnCheckedChangeListener((view,checked)->{if(checked)chosenLists.add(list);else chosenLists.remove(list);});
+            add(newSession,box,0);
+        }
+        vocab=field("Extra words for this session only (optional)",MULTILINE|UNCORRECTED);vocab.setText(extraWords);add(newSession,vocab,8);
+        speakerLimit=field("Maximum speakers (0 = automatic)",android.text.InputType.TYPE_CLASS_NUMBER);speakerLimit.setText(maxSpeakers);add(newSession,speakerLimit,6);
+        add(newSession,button("Create session",true,this::createSession),12);
+    }
+    /** The lists used by the campaign's latest session, or else the only list there is. */
+    private ArrayList<String> defaultLists(List<String> lists){
+        for(JSONObject job:store.list()){
+            JSONArray used=job.optJSONArray("vocabularyLists");
+            if(!campaignId.equals(job.optString("campaign"))||used==null)continue;
+            var out=new ArrayList<String>();
+            for(int i=0;i<used.length();i++)out.add(used.optString(i));
+            return out;
+        }
+        return new ArrayList<>(lists.size()==1?lists:List.of());
     }
     private void createSession(){
         if(pendingAudio==null){toast("Choose a recording first");return;}
-        try{
-            String s=speakerLimit.getText().toString().trim();
+        attempt(()->{
+            rememberTyped();
+            String s=maxSpeakers.trim();
             int max=s.isEmpty()?0:Integer.parseInt(s);
             if(max<0||max>30)throw new IllegalArgumentException("Enter 0–30 speakers");
-            var job=store.create(pendingAudio,pendingName,vocab.getText().toString(),max);
-            selectedId=job.getString("id");pendingAudio=null;pendingName=null;selectedAudio.setText("No recording chosen");
-            vocab.setText("");refresh();
-        }catch(Exception e){toast(e.getMessage());}
+            var texts=new ArrayList<String>();
+            for(String list:chosenLists)texts.add(library.readList(list));
+            texts.addAll(Library.characterNames(library.campaigns().getJSONObject(campaignId)));
+            texts.add(extraWords);
+            var job=store.create(pendingAudio,pendingName,Vocabulary.combine(texts),max);
+            job.put("campaign",campaignId).put("vocabularyLists",new JSONArray(chosenLists));
+            store.save(job);library.publish(store,job);
+            selectedId=job.getString("id");pendingAudio=null;pendingName=null;
+            extraWords="";chosenLists=null;vocab=null;showNewSession();refresh();
+        });
     }
     private void startSelected(){
         if(selectedId==null||TranscriptionService.runningId!=null||importing||!store.ready())return;
@@ -274,7 +303,8 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Save names",(d,b)->{
                     try{
                         for(var e:edits.entrySet())names.put(""+e.getKey(),e.getValue().getText().toString().trim());
-                        SessionStore.write(new File(dir,"aliases.json"),names);toast("Speaker names saved");
+                        SessionStore.write(new File(dir,"aliases.json"),names);
+                        if(library!=null)library.publish(store,store.get(id));toast("Speaker names saved");
                     }catch(Exception ex){toast(ex.getMessage());}
                 }).setNegativeButton("Close",null).create();
             dialog.setOnDismissListener(d->releasePlayer());dialog.show();
@@ -291,5 +321,4 @@ public final class MainActivity extends Activity {
         }catch(Exception e){releasePlayer();toast(e.getMessage());}
     }
     private void releasePlayer(){if(player!=null){player.release();player=null;}}
-    private void toast(String msg){Toast.makeText(this,msg==null?"Unexpected error":msg,Toast.LENGTH_LONG).show();}
 }

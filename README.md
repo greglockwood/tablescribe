@@ -44,7 +44,7 @@ TinyASR is newly released, so retrieve the corresponding library/model versions 
 
 ## Use
 
-1. Import models, select an existing recording (e.g. AAC/M4A, MP3, WAV if supported by the Android media stack), and enter optional names/places as vocabulary.
+1. Import models and choose a TableScribe folder (e.g. `Documents/TableScribe`). Pick a campaign, an existing recording (e.g. AAC/M4A, MP3, WAV if supported by the Android media stack) and any vocabulary lists.
 2. Set maximum expected speakers (0 = automatic; otherwise an upper bound, not an assumption that everyone speaks in every minute).
 3. Create a session and start. Android's foreground processing notification shows progress; you can leave the UI, pause and resume.
 4. After processing, use **Review speakers and listen** to audition an excerpt and enter names. Labels apply session-wide. Two mistaken IDs can be given the same display name, but JSON still retains their original IDs. There is no per-turn correction in this alpha.
@@ -61,6 +61,20 @@ Example output (illustrative, not a real transcription):
 > **[00:12:39] Unassigned (overlap):** Wait, don't—
 
 JSON format: `formatVersion`, session name, complete flag, speaker-name map indexed by numeric ID, and array of words containing `text`, `start`, `end`, `speaker`, `overlap`, `join`. Times are recording-relative seconds. Speaker 0 = unassigned. No recording URI or biometric embedding vectors are exported.
+
+## Campaigns and vocabulary lists
+
+The TableScribe folder can be browsed with a file manager:
+
+```
+campaigns.json               folder name -> campaign name, details and characters
+vocabulary/<list name>.txt   one word or phrase per line
+<campaign>/<session>/        session.json, transcript.md, transcript.json
+```
+
+Edits to `campaigns.json` and the vocabulary lists are picked up by the app. Session files are copies and get overwritten. A session's vocabulary (chosen lists, campaign character names and extra words) is fixed when it is created. Renaming a campaign or session keeps its folder name.
+
+Voice embeddings, checkpoints, the audio cache and the recording's location stay in app-private storage. The folder does hold names and transcripts, so any app with access to it, including a sync app, can read them.
 
 ## Implementation notes
 

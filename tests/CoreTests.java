@@ -5,6 +5,26 @@ import java.io.*;
 public final class CoreTests {
     static void check(boolean b,String message){if(!b)throw new AssertionError(message);}
     static SpeakerMatcher.Voice v(int id,float... f){return new SpeakerMatcher.Voice(id,f);}
+    static void libraryNames(){
+        check(Names.folder("Curse of Strahd: Part 2!",List.of()).equals("curse-of-strahd-part-2"),"folder name is filename safe");
+        check(Names.folder("../..",List.of()).equals("untitled"),"folder name without letters");
+        check(Names.folder("Café Ünder",List.of()).equals("café-ünder"),"letters of any alphabet");
+        check(Names.folder("a".repeat(200),List.of()).length()==Names.MAX_LENGTH,"folder name length");
+        check(Names.folder("Strahd",List.of("STRAHD","strahd-2")).equals("strahd-3"),"folder name is unique");
+        String longName="a".repeat(200),taken=Names.folder(longName,List.of());
+        String second=Names.folder(longName,List.of(taken));
+        check(second.endsWith("-2")&&second.length()<=Names.MAX_LENGTH,"suffix within length limit");
+        check(Names.file("  NPCs / Places?  ").equals("NPCs Places"),"list name keeps case and spaces");
+        check(Names.file("..hidden").equals("hidden"),"no leading dots");
+        check(Names.file("///").isEmpty(),"nothing usable");
+    }
+    static void vocabulary(){
+        check(Vocabulary.terms("Feywild; Shadar-kai,Aarakocra\n Anthony Swiftstride ;;\r\nfeywild")
+            .equals(List.of("Feywild","Shadar-kai","Aarakocra","Anthony Swiftstride")),"term splitting and duplicates");
+        check(Vocabulary.terms(" \n ; , ").isEmpty(),"blank text has no terms");
+        check(Vocabulary.combine(List.of("Strahd\nBarovia","barovia; Ireena","")).equals("Strahd; Barovia; Ireena"),"combined vocabulary");
+        check(Vocabulary.combine(List.of()).isEmpty(),"nothing to combine");
+    }
     public static void main(String[] args)throws Exception{
         var matcher=new SpeakerMatcher(2);
         var first=matcher.match(List.of(v(0,1,0,0),v(1,0,1,0)));
@@ -39,6 +59,8 @@ public final class CoreTests {
         out.clear();resampler=new PcmResampler(8000,out::add);
         for(int n=0;n<8000;n++)resampler.push(0.5);
         resampler.finish();check(out.size()==16000,"8k sample count");
-        System.out.println("All 15 core checks passed.");
+        libraryNames();
+        vocabulary();
+        System.out.println("All core checks passed.");
     }
 }

@@ -37,6 +37,12 @@ final class SessionStore {
         out.sort(Comparator.comparingLong((JSONObject j)->j.optLong("created")).reversed());
         return out;
     }
+    void delete(String id) throws IOException { deleteTree(dir(id)); }
+    private static void deleteTree(File file) throws IOException {
+        File[] children=file.listFiles();
+        if(children!=null)for(File child:children)deleteTree(child);
+        if(!file.delete())throw new IOException("Could not remove "+file.getName());
+    }
     static JSONObject read(File file) throws Exception {
         return new JSONObject(new String(new AtomicFile(file).readFully(),StandardCharsets.UTF_8));
     }
