@@ -60,7 +60,7 @@ These are the files the app was tested with. The checksums were computed from th
 | JUnit | 4.13.2 | EPL-1.0 |
 | JSON-java | 20240303 | Public domain |
 
-The versions of what these depend on are not locked, and nothing scans them for known vulnerabilities yet.
+The versions of what these depend on are not locked. CI runs GitHub's dependency review on pull requests, which only checks dependencies that GitHub's dependency graph can see: it is not a full scan of the Gradle or native dependencies, and it does not check licences.
 
 ## Before a release
 
