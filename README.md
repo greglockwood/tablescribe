@@ -2,7 +2,7 @@
 
 An offline transcript maker for long tabletop RPG recordings. Import an existing audio recording, transcribe with TinyASR, diarise voices with sherpa-onnx, name each voice and export Markdown or word-level JSON.
 
-**Status:** implementation starter, not an installable APK. The pure-Java speaker matching and resampler tests pass. The Android UI, audio codecs and JNI inference have not been built or run in this environment (no Android SDK/NDK/Gradle/Rust and upstream source retrieval was unavailable). The exact native dependency revisions, JNI build and model interoperability must be validated on a development machine before release.
+**Status:** alpha. The core checks pass and the debug APK builds. It has been installed on a Galaxy S22 Ultra (Android 16) and a transcription has been started there, but completion and output quality are not yet verified. The campaign and vocabulary list screens have only been exercised on an API 35 emulator. No release build exists.
 
 ## Run on a Mac or Linux development machine
 
