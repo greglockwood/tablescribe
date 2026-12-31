@@ -1,14 +1,37 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- No INTERNET permission: scripts/check-privacy.sh fails the build if one ever appears. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <application android:icon="@mipmap/ic_launcher" android:theme="@style/AppTheme" android:label="TableScribe" android:allowBackup="false" android:supportsRtl="true">
-        <activity android:name=".MainActivity" android:exported="true">
-            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <application
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/AppTheme"
+        android:label="TableScribe"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/no_backup"
+        android:dataExtractionRules="@xml/no_transfer"
+        android:supportsRtl="true"
+        tools:targetApi="31">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
         </activity>
+        <activity android:name=".RecorderActivity" android:exported="false" android:launchMode="singleTop"/>
+        <activity android:name=".TranscriptActivity" android:exported="false"/>
+        <activity android:name=".SpeakersActivity" android:exported="false"/>
+        <activity android:name=".SearchActivity" android:exported="false"/>
         <activity android:name=".CampaignsActivity" android:exported="false"/>
+        <activity android:name=".VoicesActivity" android:exported="false"/>
         <activity android:name=".VocabularyActivity" android:exported="false"/>
+        <activity android:name=".ModelsActivity" android:exported="false"/>
         <service android:name=".TranscriptionService" android:foregroundServiceType="mediaProcessing" android:exported="false"/>
+        <service android:name=".RecorderService" android:foregroundServiceType="microphone" android:exported="false"/>
     </application>
 </manifest>

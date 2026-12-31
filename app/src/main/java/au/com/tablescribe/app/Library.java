@@ -8,7 +8,6 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.File;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -63,7 +62,7 @@ final class Library {
 
     private static JSONObject campaign(String name) throws JSONException {
         return new JSONObject().put("name", name).put("description", "")
-            .put("characters", new JSONArray());
+            .put("players", new JSONArray()).put("characters", new JSONArray());
     }
 
     String createCampaign(String name) throws IOException, JSONException {
@@ -87,13 +86,38 @@ final class Library {
         folder.write(CAMPAIGNS, campaigns.toString(2));
     }
 
+    /** The names of the characters, both the players' and others. */
     static List<String> characterNames(JSONObject campaign) {
-        var names = new ArrayList<String>();
-        JSONArray characters = campaign.optJSONArray("characters");
-        for (int i = 0; characters != null && i < characters.length(); i++) {
-            names.add(characters.optJSONObject(i).optString("name"));
-        }
+        var names = values(campaign, "players", "character");
+        names.addAll(values(campaign, "characters", "name"));
         return names;
+    }
+
+    /** The people at the table, such as for naming speakers. */
+    static List<String> playerNames(JSONObject campaign) {
+        return values(campaign, "players", "name");
+    }
+
+    /**
+     * How many people play in a campaign: a Dungeon Master and one for each character. Once
+     * players are entered, other characters are not counted. 0 if there is nothing to go by.
+     */
+    static int people(JSONObject campaign) {
+        int players = playerNames(campaign).size();
+        if (players > 0) return Math.max(players, 1 + values(campaign, "players", "character").size());
+        int characters = values(campaign, "characters", "name").size();
+        return characters == 0 ? 0 : 1 + characters;
+    }
+
+    private static List<String> values(JSONObject campaign, String list, String key) {
+        var values = new ArrayList<String>();
+        JSONArray array = campaign.optJSONArray(list);
+        for (int i = 0; array != null && i < array.length(); i++) {
+            JSONObject entry = array.optJSONObject(i); // Hand edits may have left something else.
+            String value = entry == null ? "" : entry.optString(key).trim();
+            if (!value.isEmpty()) values.add(value);
+        }
+        return values;
     }
 
     List<String> listNames() throws IOException {
@@ -110,11 +134,9 @@ final class Library {
         return text == null ? "" : text;
     }
 
-    /** Saves the list with one term per line. */
+    /** Saves the list with one term per line, keeping its headings. */
     void saveList(String name, String text) throws IOException {
-        var lines = new StringBuilder();
-        for (String term : Vocabulary.terms(text)) lines.append(term).append('\n');
-        folder.write(listPath(name), lines.toString());
+        folder.write(listPath(name), Vocabulary.tidy(text));
     }
 
     void deleteList(String name) throws IOException {
@@ -126,11 +148,33 @@ final class Library {
     }
 
     /**
+     * Brings the search index and, if there is one, the TableScribe folder up to date with a
+     * session. Must not be called for a session that another thread is transcribing.
+     */
+    static void refresh(Context context, SessionStore store, JSONObject job) throws Exception {
+        var library = open(context);
+        if (library != null) library.publish(store, job);
+        try (var index = new SearchIndex(context)) {
+            index.update(store, job);
+        }
+    }
+
+    /** Deletes a session everywhere: app-private data, search index and TableScribe folder. */
+    static void delete(Context context, SessionStore store, JSONObject job) throws Exception {
+        var library = open(context);
+        if (library != null) library.unpublish(job);
+        store.delete(job.getString("id"));
+        try (var index = new SearchIndex(context)) {
+            index.remove(job.getString("id"));
+        }
+    }
+
+    /**
      * Writes the session's files into its campaign folder. A session without a campaign or
-     * folder is given one, which is saved to private state. Must not be called for a session
-     * that another thread is transcribing.
+     * folder is given one, which is saved to private state.
      */
     void publish(SessionStore store, JSONObject job) throws Exception {
+        boolean placed = job.has("campaign") && job.has("folder");
         if (!job.has("campaign")) job.put("campaign", campaigns().keys().next());
         String campaign = job.getString("campaign");
         if (!job.has("folder")) {
@@ -138,22 +182,26 @@ final class Library {
                 .format(new Date(job.getLong("created")));
             job.put("folder", Names.folder(date + " " + job.getString("name"), folder.list(campaign)));
         }
-        store.save(job);
+        if (!placed) store.save(job);
 
         String path = campaign + "/" + job.getString("folder") + "/";
         var summary = new JSONObject();
         for (String key : new String[] {
-                "name", "state", "created", "duration", "maxSpeakers",
-                "vocabulary", "vocabularyLists"}) {
+                "name", "state", "created", "duration", "people",
+                "vocabulary", "vocabularyVersion", "vocabularyLists"}) {
             summary.putOpt(key, job.opt(key));
         }
         folder.write(path + "session.json", summary.toString(2));
 
-        File data = store.dir(job.getString("id"));
-        if (!SessionStore.words(data).isEmpty()) {
-            folder.write(path + "transcript.md", SessionStore.markdown(data, job));
-            folder.write(path + "transcript.json", SessionStore.exportJson(data, job).toString(2));
-        }
+        Transcript transcript = Transcript.read(store.dir(job.getString("id")));
+        if (transcript.words.isEmpty()) return;
+        var bookmarks = store.bookmarks(job);
+        var options = new Exports.Options(
+            job.getString("name"), "Complete".equals(job.optString("state")), true, true);
+        folder.write(path + "transcript.md",
+            Exports.export(Exports.Format.MARKDOWN, transcript, bookmarks, options));
+        folder.write(path + "transcript.json",
+            Exports.export(Exports.Format.JSON, transcript, bookmarks, options));
     }
 
     /** Removes the session's files from its campaign folder. */

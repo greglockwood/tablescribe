@@ -18,6 +18,8 @@ import java.util.Map;
 
 /** A folder the user picked with Android's folder picker (Storage Access Framework). */
 final class SafFolder implements Folder {
+    private static final int MAX_TEXT = 50_000_000;
+
     private record Entry(Uri uri, boolean folder) {}
 
     private final ContentResolver resolver;
@@ -30,10 +32,19 @@ final class SafFolder implements Folder {
 
     @Override public String read(String path) throws IOException {
         Entry entry = find(path);
-        if (entry == null) return null;
-        try (InputStream in = resolver.openInputStream(entry.uri())) {
+        return entry == null ? null : readText(resolver, entry.uri());
+    }
+
+    /** Text files are small; the limit only protects against picking something else. */
+    static String readText(ContentResolver resolver, Uri file) throws IOException {
+        try (InputStream in = resolver.openInputStream(file)) {
+            if (in == null) throw new IOException("Cannot open the file");
             var out = new ByteArrayOutputStream();
-            in.transferTo(out);
+            byte[] buffer = new byte[8192];
+            for (int n; (n = in.read(buffer)) != -1;) {
+                out.write(buffer, 0, n);
+                if (out.size() > MAX_TEXT) throw new IOException("The file is too large");
+            }
             return out.toString("UTF-8");
         }
     }
