@@ -1,0 +1,18 @@
+<!-- Simplified from icon.png: its inner die edges are illegible at status bar size.
+     Android uses only the alpha channel, so everything is white on transparent. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,2 L20.66,7 V17 L12,22 L3.34,17 V7 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M7,11 V13 M9.5,9.5 V14.5 M12,7.5 V16.5 M14.5,9.5 V14.5 M17,11 V13"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"/>
+</vector>

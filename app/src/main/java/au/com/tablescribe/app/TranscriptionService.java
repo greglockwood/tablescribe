@@ -27,7 +27,7 @@ public final class TranscriptionService extends Service {
     private Notification notification(String message,int pct) {
         var open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         var pause=PendingIntent.getService(this,1,new Intent(this,TranscriptionService.class).setAction("pause"),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_btn_speak_now)
+        return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("TableScribe").setContentText(message).setContentIntent(open).setOnlyAlertOnce(true)
             .setOngoing(true).setProgress(100,pct,pct<0).addAction(android.R.drawable.ic_media_pause,"Pause",pause).build();
     }
