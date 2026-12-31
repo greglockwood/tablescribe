@@ -6,7 +6,7 @@ Review TableScribe as though you were acting on behalf of a privacy-conscious pa
 
 The review should answer one central question: **Can a recording, voice profile or other sensitive session data leave the Android device without the user's explicit, informed decision to export non-biometric content?**
 
-The owner has decided that `campaigns.json`, vocabulary lists and session transcripts are kept in the TableScribe folder: a folder the user picks, outside app-private storage, so that it can be browsed with a file manager. Voice embeddings, checkpoints and audio stay app-private. Do not report the folder's existence as a defect in itself, but assess it as a trust boundary: the app writes to it without a further export step, and other apps may read, change or sync it.
+The owner has decided that `campaigns.json`, vocabulary lists and session transcripts are kept in the TableScribe folder: a folder the user picks, outside app-private storage, so that it can be browsed with a file manager. Voice embeddings, checkpoints and audio stay app-private. Do not report the folder's existence as a defect in itself, but assess it as a trust boundary: the app writes to it without a further export step, and other apps may read, change or sync it. The owner also accepts a cloud-synced TableScribe folder: do not report that the folder picker allows one as a defect.
 
 Verification so far is limited. The app has been built, installed on a Galaxy S22 Ultra (Android 16) and a transcription has been started there; its completion and output quality have not been verified. The campaign and vocabulary list screens have been exercised only on an API 35 emulator.
 
