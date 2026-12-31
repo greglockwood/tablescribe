@@ -1,3 +1,0 @@
-warning: [options] system modules path not set in conjunction with -source 17
-1 warning
-All 15 core checks passed.
