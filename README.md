@@ -6,13 +6,15 @@ An offline transcript maker for long tabletop RPG recordings. Import an existing
 
 ## Run on a Mac or Linux development machine
 
-Use JDK 17, Gradle 8.10.2, Android SDK platform 35, Android NDK r28 or newer, CMake, Rust stable, Git, and the Android platform tools. This prototype targets ARM64 devices running Android 8+ (compile/target API 35). On macOS, ensure the NDK's host toolchain folder exists and the upstream sherpa-onnx Android build prerequisites are installed. ARM64 is the target CPU of the S22 Ultra; x86 emulators are not supported by this configuration.
+Use JDK 17, the bundled Gradle wrapper, Android SDK platform 35, Android NDK r28 or newer, CMake, Rust stable, Git, and the Android platform tools. This prototype targets ARM64 devices running Android 8+ (compile/target API 35). On macOS, ensure the NDK's host toolchain folder exists and the upstream sherpa-onnx Android build prerequisites are installed. ARM64 is the target CPU of the S22 Ultra; x86 emulators are not supported by this configuration.
 
 ```bash
-# In the project root. Review the exact upstream revisions before pinning them.
+# In the project root. The checkouts pin the upstream revisions known to build.
 mkdir -p deps
 git clone https://github.com/dkaraush/tinyasr.git deps/tinyasr
 git clone https://github.com/k2-fsa/sherpa-onnx.git deps/sherpa-onnx
+git -C deps/tinyasr checkout c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+git -C deps/sherpa-onnx checkout 22dbc2a3728837a5880203d713cdfa122dd39f75
 rustup target add aarch64-linux-android
 
 export ANDROID_HOME="$HOME/Library/Android/sdk" # macOS; Linux often ~/Android/Sdk
@@ -21,8 +23,6 @@ export TINYASR_SRC="$PWD/deps/tinyasr"
 export SHERPA_SRC="$PWD/deps/sherpa-onnx"
 ./scripts/build-native.sh
 
-# Requires a local Gradle 8.10.2 installation; wrappers are not bundled.
-gradle wrapper --gradle-version 8.10.2
 ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
