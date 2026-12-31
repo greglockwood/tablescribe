@@ -161,9 +161,11 @@ final class Library {
 
     /** Deletes a session everywhere: app-private data, search index and TableScribe folder. */
     static void delete(Context context, SessionStore store, JSONObject job) throws Exception {
-        var library = open(context);
-        if (library != null) library.unpublish(job);
-        store.delete(job.getString("id"));
+        synchronized (Library.class) {
+            var library = open(context);
+            if (library != null) library.unpublish(job);
+            store.delete(job.getString("id"));
+        }
         try (var index = new SearchIndex(context)) {
             index.remove(job.getString("id"));
         }
@@ -172,8 +174,16 @@ final class Library {
     /**
      * Writes the session's files into its campaign folder. A session without a campaign or
      * folder is given one, which is saved to private state.
+     *
+     * <p>Reads the whole transcript, so must not be called on the screen's thread.
      */
     void publish(SessionStore store, JSONObject job) throws Exception {
+        synchronized (Library.class) {
+            write(store, job);
+        }
+    }
+
+    private void write(SessionStore store, JSONObject job) throws Exception {
         boolean placed = job.has("campaign") && job.has("folder");
         if (!job.has("campaign")) job.put("campaign", campaigns().keys().next());
         String campaign = job.getString("campaign");
@@ -216,12 +226,14 @@ final class Library {
      * the words already typed into sessions become the first one.
      */
     void adopt(SessionStore store) throws Exception {
+        List<JSONObject> jobs = store.list();
         var typed = new ArrayList<String>();
-        for (JSONObject job : store.list()) {
-            typed.add(job.optString("vocabulary"));
-            if (!job.getString("id").equals(TranscriptionService.runningId)) publish(store, job);
-        }
+        for (JSONObject job : jobs) typed.add(job.optString("vocabulary"));
         String words = Vocabulary.combine(typed);
         if (listNames().isEmpty() && !words.isEmpty()) saveList("My words", words);
+        // Publishing is slow, so it comes after the list, which a new session needs.
+        for (JSONObject job : jobs) {
+            if (!job.getString("id").equals(TranscriptionService.runningId)) publish(store, job);
+        }
     }
 }

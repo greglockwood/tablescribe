@@ -191,8 +191,8 @@ public final class CampaignsActivity extends ScreenActivity {
             if (typed.isEmpty()) return;
             save();
             store.save(job.put("name", typed));
-            Library.refresh(this, store, job);
-            show();
+            var context = getApplicationContext();
+            inBackground(() -> Library.refresh(context, store, job), () -> attempt(this::show));
         }));
     }
 
@@ -209,9 +209,11 @@ public final class CampaignsActivity extends ScreenActivity {
                 save();
                 var old = new JSONObject(job.toString());
                 job.put("campaign", ids.get(which)).remove("folder");
-                Library.refresh(this, store, job);
-                library.unpublish(old);
-                show();
+                var context = getApplicationContext();
+                inBackground(() -> {
+                    Library.refresh(context, store, job);
+                    library.unpublish(old);
+                }, () -> attempt(this::show));
             })).show();
         });
     }
@@ -219,8 +221,8 @@ public final class CampaignsActivity extends ScreenActivity {
     private void delete(JSONObject job) {
         confirm("Delete session?", MainActivity.deletionMessage(job), "Delete", () -> attempt(() -> {
             save();
-            Library.delete(this, store, job);
-            show();
+            var context = getApplicationContext();
+            inBackground(() -> Library.delete(context, store, job), () -> attempt(this::show));
         }));
     }
 

@@ -333,10 +333,12 @@ public final class MainActivity extends ScreenActivity {
     private void confirmDelete(JSONObject job) {
         confirm("Delete session?", deletionMessage(job), "Delete", () -> attempt(() -> {
             if (job.getString("id").equals(TranscriptionService.runningId)) return;
-            Library.delete(this, store, job);
-            selectedId = null;
-            refresh();
-            toast("Session deleted");
+            var context = getApplicationContext();
+            inBackground(() -> Library.delete(context, store, job), () -> {
+                selectedId = null;
+                refresh();
+                toast("Session deleted");
+            });
         }));
     }
 
@@ -359,8 +361,13 @@ public final class MainActivity extends ScreenActivity {
         if (request == PICK_FOLDER) {
             attempt(() -> {
                 Library.choose(this, uri);
-                Library.open(this).adopt(store);
+                var library = Library.open(this);
                 showNewSession();
+                toast("Copying your sessions to the TableScribe folder…");
+                inBackground(() -> library.adopt(store), () -> {
+                    attempt(this::showNewSession);
+                    toast("Finished copying to the TableScribe folder");
+                });
             });
         } else if (request == PICK_AUDIO) {
             attempt(() -> {
@@ -557,6 +564,7 @@ public final class MainActivity extends ScreenActivity {
         showNewSession();
         refresh();
         // A problem with the folder is shown, but must not stand in the way of recording.
-        attempt(() -> Library.refresh(this, store, job));
+        var context = getApplicationContext();
+        inBackground(() -> Library.refresh(context, store, job), () -> {});
     }
 }

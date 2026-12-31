@@ -176,23 +176,28 @@ public final class VoicesActivity extends ScreenActivity {
     }
 
     private void enrolFromSession(EnrolledVoices.Person person) {
-        askConsent(person, () -> attempt(() -> {
-            var store = new SessionStore(this);
-            JSONObject job = store.get(getIntent().getStringExtra("session"));
-            File dir = store.dir(job.getString("id"));
-            var transcript = Transcript.read(dir);
-            var voices = transcript.voicesOf(getIntent().getIntExtra("speaker", 0),
-                new VoiceData(dir, VoiceCipher.ofDevice()).read());
-            List<EnrolledVoices.Sample> samples = samples(person, transcript.byRecognisedSpeaker(voices),
-                SessionStore.embeddingModel(job.getString("modelHashes")));
-            if (samples.isEmpty()) {
-                throw new IOException("There is too little clear speech by this speaker. "
-                    + (transcript.hasEarlierSpeakers() ? "Identify speakers again first, or record" : "Record")
-                    + " a sample instead.");
-            }
-            addSamples(person, samples);
-            finish();
-        }));
+        askConsent(person, () -> {
+            var samples = new ArrayList<EnrolledVoices.Sample>();
+            // The whole transcript is read, which is too slow for the screen's thread.
+            inBackground(() -> {
+                var store = new SessionStore(this);
+                JSONObject job = store.get(getIntent().getStringExtra("session"));
+                File dir = store.dir(job.getString("id"));
+                var transcript = Transcript.read(dir);
+                var voices = transcript.voicesOf(getIntent().getIntExtra("speaker", 0),
+                    new VoiceData(dir, VoiceCipher.ofDevice()).read());
+                samples.addAll(samples(person, transcript.byRecognisedSpeaker(voices),
+                    SessionStore.embeddingModel(job.getString("modelHashes"))));
+                if (samples.isEmpty()) {
+                    throw new IOException("There is too little clear speech by this speaker. "
+                        + (transcript.hasEarlierSpeakers() ? "Identify speakers again first, or record" : "Record")
+                        + " a sample instead.");
+                }
+            }, () -> {
+                addSamples(person, samples);
+                finish();
+            });
+        });
     }
 
     /** One sample for each voice with enough speech. Those unlike the person's own are a character's. */
