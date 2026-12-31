@@ -16,15 +16,21 @@ OUT="$ROOT/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$OUT"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android26-clang"
 export CARGO_TARGET_DIR="$ROOT/deps/tinyasr-target"
+# Patch a copy, so that the checkout stays identical to upstream. It has no dependencies to lock.
+PATCHED="$ROOT/deps/tinyasr-patched"
+rm -rf "$PATCHED"
+mkdir -p "$PATCHED"
+git -C "$TINYASR_SRC" archive HEAD src include Cargo.toml README.md LICENSE | tar -x -C "$PATCHED"
+patch -d "$PATCHED" -p1 < "$ROOT/patches/tinyasr-explicit-phrases.patch"
 # The adapter uses the v10-style file API; Rust staticlib and C interface.
-(cd "$TINYASR_SRC" && cargo build --release --target aarch64-linux-android --features c-api)
+(cd "$PATCHED" && cargo build --release --target aarch64-linux-android --features c-api)
 # See upstream Android source-build docs; inspect/pin all transitive dependencies for F-Droid.
 (cd "$SHERPA_SRC" && export BUILD_SHARED_LIBS=ON SHERPA_ONNX_ENABLE_TTS=OFF SHERPA_ONNX_ENABLE_SPEAKER_DIARIZATION=ON SHERPA_ONNX_ENABLE_C_API=ON SHERPA_ONNX_ENABLE_JNI=OFF SHERPA_ONNX_ANDROID_PLATFORM=android-26 && bash build-android-arm64-v8a.sh)
 INSTALL="$SHERPA_SRC/build-android-arm64-v8a/install"
 cp "$INSTALL/lib/libsherpa-onnx-c-api.so" "$INSTALL/lib/libonnxruntime.so" "$OUT/"
 # link against exported native ABI. NDK r28 uses appropriate flexible page alignment.
 "$CXX" -std=c++17 -O2 -fPIC -shared -static-libstdc++ -Wl,-z,max-page-size=16384 \
-  -I"$TINYASR_SRC/include" -I"$SHERPA_SRC" "$ROOT/app/src/main/cpp/bridge.cpp" \
+  -I"$PATCHED/include" -I"$SHERPA_SRC" "$ROOT/app/src/main/cpp/bridge.cpp" \
   "$CARGO_TARGET_DIR/aarch64-linux-android/release/libtinyasr.a" \
   -L"$OUT" -lsherpa-onnx-c-api -llog -ldl -lm -o "$OUT/libtablescribe.so"
 echo "Native libraries prepared in $OUT"
